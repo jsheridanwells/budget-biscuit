@@ -1,0 +1,20 @@
+inbound/*
+!inbound/.gitkeep
+outbound/*
+!outbound/.gitkeep
+.env
+# context/*.md files are user-specific config (categories, schema, memory); only the
+# *.example.md templates are tracked so new users can copy them as a starting point
+context/*.md
+!context/*.example.md
+
+# Python
+.venv
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
