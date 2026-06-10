@@ -59,7 +59,7 @@ def fail(message: str) -> None:
     sys.exit(1)
 
 
-def cmd_prepare(args: argparse.Namespace) -> None:
+def cmd_prepare(args: argparse.Namespace) -> tuple[Path, Path]:
     src: Path = args.file_path
     if not src.exists():
         fail(f"File not found: {src}")
@@ -120,6 +120,7 @@ def cmd_prepare(args: argparse.Namespace) -> None:
     print(f"clean file:     {clean_path}")
     print(f"merchants file: {merchants_path}")
     print(f"rows kept: {len(rows)}  rows skipped (empty/zero): {skipped}  distinct merchants: {len(counts)}")
+    return clean_path, merchants_path
 
 
 def load_categories() -> set[str] | None:
@@ -134,7 +135,7 @@ def load_categories() -> set[str] | None:
     return categories or None
 
 
-def cmd_finalize(args: argparse.Namespace) -> None:
+def cmd_finalize(args: argparse.Namespace) -> Path:
     clean_path: Path = args.clean_csv
     mapping_path: Path = args.mapping_csv
     for p in (clean_path, mapping_path):
@@ -191,6 +192,7 @@ def cmd_finalize(args: argparse.Namespace) -> None:
 
     print(f"output file: {out_path}")
     print(f"rows written: {len(out_rows)}  rows excluded: {excluded}")
+    return out_path
 
 
 def main() -> None:

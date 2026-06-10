@@ -98,6 +98,45 @@ uv run scripts/graph_excel.py outbound/... --dry-run                   # show th
 uv run scripts/graph_excel.py outbound/... --worksheet TEST --create-worksheet
 ```
 
+## CLI: `ingest-transactions`
+
+The full ingest can also run as a one-shot CLI command — no Claude Code session needed. Deterministic steps are the same scripts; the categorization step becomes a single Claude API call over the distinct-merchant list (guided by the same `context/categories.md` + `context/memory.md`), with structured output so the model can only return categories from your list.
+
+### Installation
+
+The command is installed as a project entry point by `uv sync` (already run if you did Setup). To call it from anywhere without `uv run`, install it as a tool:
+
+```bash
+uv tool install --editable .       # puts `ingest-transactions` on your PATH
+```
+
+It needs one extra credential in `.env` (or exported in your shell):
+
+```
+ANTHROPIC_API_KEY=<your key from https://platform.claude.com>
+```
+
+### Usage
+
+Run from the project root (the scripts resolve `context/`, `working/`, and `outbound/` relative to the working directory):
+
+```bash
+uv run ingest-transactions -f inbound/my-export.csv               # full run on the default worksheet
+uv run ingest-transactions -f inbound/my-export.csv --dry-run     # full pipeline, but only diff the worksheet; no write
+uv run ingest-transactions -f inbound/my-export.csv -m sonnet     # pick the model
+uv run ingest-transactions -h                                     # all options
+```
+
+| Option | Meaning |
+|---|---|
+| `-f`, `--file` | Raw bank export CSV (required) |
+| `-m`, `--model` | `haiku` (default — fast/cheap), `sonnet`, `opus`, or any full `claude-*` model id |
+| `--worksheet` | Target worksheet (defaults to `EXCEL_WORKSHEET` from `.env`) |
+| `--create-worksheet` | Create the worksheet if it doesn't exist |
+| `--dry-run` | Run cleaning + categorization + finalize, but only diff against the worksheet — write nothing |
+
+Differences from `/ingest` in Claude Code: the CLI is non-interactive, so merchants below the confidence gate stay `UNCATEGORIZED` (they're listed at the end of the run) and `context/memory.md` is never modified. To resolve uncategorized merchants and teach the memory file, use `/ingest` in Claude Code.
+
 ## Context
 
 The `context/` directory holds your personal configuration. These files are **gitignored** (only the `*.example.md` templates are tracked), so your categories and spending history stay private.
@@ -135,5 +174,7 @@ scripts/    Python helpers (cleaning, auth, Graph push, cleanup)
 | `pipeline.py finalize` | Applies the merchant→category mapping, validates categories, drops `EXCLUDE` rows, writes the outbound CSV |
 | `auth.py` | Microsoft Graph device-code login; caches the token |
 | `graph_excel.py` | Diffs a categorized CSV against your OneDrive Excel worksheet and appends only new rows (`--dry-run`, `--worksheet`, `--create-worksheet`) |
+| `ingest_transactions.py` | One-shot CLI ingest (`ingest-transactions`): prepare → categorize via the Claude API → finalize → push |
+| `graph_sort.py` | Sorts a worksheet by date (column A) ascending, in place via the Graph API (`--worksheet`, `--dry-run`) |
 | `remove-data-files.py` | Deletes CSVs from `inbound/`, `working/`, and `outbound/` |
 | `init-context.sh` | One-time project setup |
