@@ -10,16 +10,16 @@ The work is split in two:
 
 ```
 inbound/  →  working/  →  outbound/  →  OneDrive Excel
- raw CSV     cleaned      categorized    appended rows
+ raw CSV     cleaned      categorized    new rows only
 ```
 
 1. Drop your bank's CSV export in `inbound/`.
 2. Run `/ingest` in Claude Code.
-3. The agent cleans the file (`scripts/map-transactions.py`) into `working/`.
-4. The agent categorizes each row using `context/categories.md` + `context/memory.md`.
+3. A script (`scripts/pipeline.py prepare`) cleans the file into `working/` and extracts the **distinct merchants**.
+4. The agent categorizes each distinct merchant (not each row) using `context/categories.md` + `context/memory.md`, and writes a merchant→category mapping file.
 5. Anything it isn't confident about is marked `UNCATEGORIZED`; it asks you to resolve those, and can remember your answers.
-6. The categorized CSV is written to `outbound/`.
-7. Rows are appended to your OneDrive Excel workbook via the Microsoft Graph API.
+6. A script (`scripts/pipeline.py finalize`) applies the mapping to every row, drops excluded merchants, sorts by date, and writes the categorized CSV to `outbound/`.
+7. Rows are appended to your OneDrive Excel workbook via the Microsoft Graph API — after diffing against the worksheet, so **only transactions not already present are uploaded**. Overlapping bank exports are safe; no need to scope by date.
 
 ## Prerequisites
 
@@ -77,22 +77,25 @@ From Claude Code in the project directory:
 
 What to expect:
 
-1. **Select files** — the agent lists CSVs in `inbound/` matching `*transaction*.csv` and asks which to ingest.
-2. **Clean** — each file is mapped to the target schema and saved in `working/`.
-3. **Categorize** — the agent assigns one category per row using its judgment plus your rules. Low-confidence rows become `UNCATEGORIZED`.
-4. **Resolve** — if any rows are uncategorized, it lists the distinct merchants and asks what they are. You can tell it to remember a merchant for next time or treat it as a one-off.
-5. **Output** — a categorized CSV is written to `outbound/transactions-<source>-<timestamp>.csv`.
-6. **Push to Excel** — it authenticates (first run opens a device-code login) and appends the rows to your OneDrive workbook.
-7. **Cleanup** — it asks whether to delete the CSVs in `inbound/` and `outbound/`.
+1. **Select files** — if `inbound/` holds exactly one `*transaction*.csv` it's selected automatically; with several, the agent asks which to ingest.
+2. **Prepare** — `pipeline.py prepare` cleans each file into `working/` and emits the distinct-merchant list.
+3. **Categorize** — the agent assigns one category per distinct merchant using its judgment plus your rules, writing a small mapping file. Low-confidence merchants become `UNCATEGORIZED`.
+4. **Resolve** — if any merchants are uncategorized, it lists them and asks what they are. You can tell it to remember a merchant for next time or treat it as a one-off.
+5. **Finalize** — `pipeline.py finalize` applies the mapping to all rows and writes `outbound/transactions-<source>-<timestamp>.csv`.
+6. **Push to Excel** — it authenticates (first run opens a device-code login), diffs against the worksheet, and appends only the rows not already there.
+7. **Cleanup** — it asks whether to delete the CSVs in `inbound/`, `working/`, and `outbound/`.
 
 > **First-run auth:** `scripts/auth.py` prints a code and URL. Open the URL, enter the code, and sign in. The token is cached at `~/.budget-biscuit/token_cache.json` so later runs are silent.
 
 Individual steps can also be run manually:
 
 ```bash
-uv run scripts/map-transactions.py inbound/my-export.csv
+uv run scripts/pipeline.py prepare inbound/my-export.csv
+uv run scripts/pipeline.py finalize working/my-export-clean.csv working/my-export-mapping.csv
 uv run scripts/auth.py
-uv run scripts/graph_excel.py outbound/transactions-....csv
+uv run scripts/graph_excel.py outbound/transactions-....csv            # diffs, then appends
+uv run scripts/graph_excel.py outbound/... --dry-run                   # show the diff, write nothing
+uv run scripts/graph_excel.py outbound/... --worksheet TEST --create-worksheet
 ```
 
 ## Context
@@ -128,8 +131,9 @@ scripts/    Python helpers (cleaning, auth, Graph push, cleanup)
 
 | Script | Purpose |
 |---|---|
-| `map-transactions.py` | Cleans a raw CSV (dates, amounts, descriptions), maps source → schema columns |
+| `pipeline.py prepare` | Cleans a raw CSV (dates, amounts, descriptions) and emits the distinct-merchant list |
+| `pipeline.py finalize` | Applies the merchant→category mapping, validates categories, drops `EXCLUDE` rows, writes the outbound CSV |
 | `auth.py` | Microsoft Graph device-code login; caches the token |
-| `graph_excel.py` | Appends a categorized CSV to your OneDrive Excel worksheet |
-| `remove-data-files.py` | Deletes CSVs from `inbound/` and `outbound/` |
+| `graph_excel.py` | Diffs a categorized CSV against your OneDrive Excel worksheet and appends only new rows (`--dry-run`, `--worksheet`, `--create-worksheet`) |
+| `remove-data-files.py` | Deletes CSVs from `inbound/`, `working/`, and `outbound/` |
 | `init-context.sh` | One-time project setup |

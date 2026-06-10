@@ -10,5 +10,6 @@ def remove_csv_files(directory):
 
 if __name__ == "__main__":
     remove_csv_files("inbound")
+    remove_csv_files("working")
     remove_csv_files("outbound")
     print("Cleanup complete.")

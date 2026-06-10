@@ -7,6 +7,7 @@ outbound/*
 # *.example.md templates are tracked so new users can copy them as a starting point
 context/*.md
 !context/*.example.md
+working
 
 # Python
 .venv
